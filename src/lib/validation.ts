@@ -1,3 +1,4 @@
+
 import type { ArticleCategory, BusinessType, DropBinStatus, PartnerStatus, PickupStatus } from '@/src/types/bangbin';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'wild23043bd@student.nurulfikri.ac.id';
@@ -91,6 +92,7 @@ export function slugify(text: string): string {
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '')
     .slice(0, VALIDATION_LIMITS.articleSlug.max);
+
   return cleaned.length >= 3 ? cleaned : `artikel-${Date.now()}`;
 }
 
@@ -99,29 +101,53 @@ export function generateSafeId(prefix = 'id'): string {
   return `${prefix}-${Date.now()}-${rand}`.replace(/[^a-zA-Z0-9_-]/g, '');
 }
 
-function toSafeDate(dateInput: Date | { toDate?: () => Date; seconds?: number } | string | number | null | undefined): Date | null {
+function toSafeDate(
+  dateInput:
+    | Date
+    | { toDate?: () => Date; seconds?: number }
+    | string
+    | number
+    | null
+    | undefined
+): Date | null {
   if (!dateInput) return null;
-  if (dateInput instanceof Date) return Number.isNaN(dateInput.getTime()) ? null : dateInput;
+
+  if (dateInput instanceof Date) {
+    return Number.isNaN(dateInput.getTime()) ? null : dateInput;
+  }
+
   if (typeof dateInput === 'string' || typeof dateInput === 'number') {
     const parsed = new Date(dateInput);
     return Number.isNaN(parsed.getTime()) ? null : parsed;
   }
+
   if (typeof dateInput === 'object') {
     if (typeof dateInput.toDate === 'function') {
       const d = dateInput.toDate();
       return Number.isNaN(d.getTime()) ? null : d;
     }
+
     if (typeof dateInput.seconds === 'number') {
       const d = new Date(dateInput.seconds * 1000);
       return Number.isNaN(d.getTime()) ? null : d;
     }
   }
+
   return null;
 }
 
-export function formatDateId(dateInput: Date | { toDate?: () => Date; seconds?: number } | string | number | null | undefined): string {
+export function formatDateId(
+  dateInput:
+    | Date
+    | { toDate?: () => Date; seconds?: number }
+    | string
+    | number
+    | null
+    | undefined
+): string {
   const d = toSafeDate(dateInput);
   if (!d) return '-';
+
   return new Intl.DateTimeFormat('id-ID', {
     day: 'numeric',
     month: 'long',
@@ -129,9 +155,18 @@ export function formatDateId(dateInput: Date | { toDate?: () => Date; seconds?: 
   }).format(d);
 }
 
-export function formatShortDateId(dateInput: Date | { toDate?: () => Date; seconds?: number } | string | number | null | undefined): string {
+export function formatShortDateId(
+  dateInput:
+    | Date
+    | { toDate?: () => Date; seconds?: number }
+    | string
+    | number
+    | null
+    | undefined
+): string {
   const d = toSafeDate(dateInput);
   if (!d) return '-';
+
   return new Intl.DateTimeFormat('id-ID', {
     day: '2-digit',
     month: 'short',
@@ -146,7 +181,11 @@ export function mapFirebaseErrorMessage(err: unknown): string {
 
   if (raw.startsWith('{') && raw.includes('"error"')) {
     try {
-      const parsed = JSON.parse(raw) as { error?: string; path?: string | null };
+      const parsed = JSON.parse(raw) as {
+        error?: string;
+        path?: string | null;
+      };
+
       if (parsed.error) detail = parsed.error;
       if (parsed.path) pathContext = parsed.path;
     } catch {
@@ -154,20 +193,27 @@ export function mapFirebaseErrorMessage(err: unknown): string {
     }
   }
 
-  if (detail.includes('permission-denied') || detail.includes('Missing or insufficient permissions')) {
+  if (
+    detail.includes('permission-denied') ||
+    detail.includes('Missing or insufficient permissions')
+  ) {
     return pathContext
       ? `Akses Firestore ditolak pada "${pathContext}": ${detail}`
       : `Akses ditolak. Pastikan akun Anda terverifikasi dan aturan Firestore aktif (${detail}).`;
   }
+
   if (detail.includes('auth/popup-closed-by-user')) {
     return 'Jendela login Google ditutup sebelum proses selesai. Silakan coba lagi.';
   }
+
   if (detail.includes('auth/operation-not-allowed')) {
     return 'Metode login Email & Kata Sandi belum diaktifkan di Firebase Console. Gunakan Masuk dengan Google atau aktifkan Email/Password di menu Authentication Firebase Console.';
   }
+
   if (detail.includes('auth/email-already-in-use')) {
     return 'Email tersebut sudah terdaftar. Silakan masuk menggunakan akun Anda.';
   }
+
   if (
     detail.includes('auth/invalid-credential') ||
     detail.includes('auth/wrong-password') ||
@@ -175,24 +221,37 @@ export function mapFirebaseErrorMessage(err: unknown): string {
   ) {
     return 'Email atau kata sandi tidak sesuai. Periksa kembali data Anda.';
   }
+
   if (detail.includes('auth/weak-password')) {
     return 'Kata sandi terlalu lemah. Gunakan minimal 6 karakter kombinasi huruf dan angka.';
   }
+
   if (detail.includes('auth/too-many-requests')) {
     return 'Terlalu banyak percobaan login. Silakan tunggu beberapa menit lalu coba lagi.';
   }
-  if (detail.includes('storage/unauthorized') || detail.includes('storage/unauthenticated')) {
+
+  if (
+    detail.includes('storage/unauthorized') ||
+    detail.includes('storage/unauthenticated')
+  ) {
     return 'Gagal mengunggah gambar: Izin Firebase Storage belum aktif atau sesi login berakhir.';
   }
+
   if (detail.includes('storage/canceled')) {
     return 'Pengunggahan gambar dibatalkan.';
   }
+
   if (detail.includes('Quota exceeded')) {
     return 'Kuota harian database tercapai. Silakan coba lagi besok atau tingkatkan paket Firebase.';
   }
-  if (detail.includes('the client is offline') || detail.includes('network-request-failed')) {
+
+  if (
+    detail.includes('the client is offline') ||
+    detail.includes('network-request-failed')
+  ) {
     return 'Koneksi ke server terputus. Periksa jaringan internet Anda dan coba kembali.';
   }
+
   return detail && detail !== '[object Object]'
     ? detail
     : 'Terjadi kendala saat memproses permintaan. Silakan coba lagi.';
@@ -204,9 +263,20 @@ export function isAdminRole(role?: string | null): boolean {
 
 export function getIndonesianDayName(dateStr: string): string | null {
   if (!VALIDATION_LIMITS.dateFormat.pattern.test(dateStr)) return null;
+
   const d = new Date(`${dateStr}T00:00:00`);
   if (Number.isNaN(d.getTime())) return null;
-  const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+  const days = [
+    'Minggu',
+    'Senin',
+    'Selasa',
+    'Rabu',
+    'Kamis',
+    'Jumat',
+    'Sabtu',
+  ];
+
   return days[d.getDay()] ?? null;
 }
 
@@ -216,11 +286,24 @@ export function resolveAccountDestination(params: {
   partnerStatus?: PartnerStatus | null;
 }): string {
   if (!params.hasUser) return '/login';
+
   if (params.isAdmin) return '/admin';
-  if (params.partnerStatus === 'Approved') return '/mitra';
-  if (params.partnerStatus === 'Pending') return '/menunggu-persetujuan';
-  if (params.partnerStatus === 'Rejected') return '/pendaftaran-ditolak';
-  if (params.partnerStatus === 'Suspended') return '/akun-ditangguhkan';
+
+  if (params.partnerStatus === 'Approved') {
+    return '/mitra';
+  }
+
+  if (params.partnerStatus === 'Pending') {
+    return '/menunggu-persetujuan';
+  }
+
+  if (params.partnerStatus === 'Rejected') {
+    return '/pendaftaran-ditolak';
+  }
+
+  if (params.partnerStatus === 'Suspended') {
+    return '/akun-ditangguhkan';
+  }
+
   return '/akses-bermasalah';
 }
-
