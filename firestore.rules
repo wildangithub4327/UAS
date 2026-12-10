@@ -64,6 +64,31 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidPartnerStatusFields(data) {
+      return data.keys().hasAll(['status', 'updatedAt']) &&
+        data.status in ['Pending', 'Approved', 'Rejected', 'Suspended'] &&
+        data.get('rejectionReason', '') is string &&
+        data.get('rejectionReason', '').size() <= 300 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPartnerProfileFields(data) {
+      return data.keys().hasAll([
+          'businessName', 'picName', 'phone', 'address',
+          'city', 'businessType', 'capacityKgPerMonth', 'notes', 'updatedAt'
+        ]) &&
+        data.businessName is string && data.businessName.size() >= 2 && data.businessName.size() <= 120 &&
+        data.picName is string && data.picName.size() >= 2 && data.picName.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 25 &&
+        data.phone.matches('^[0-9+\\-\\s()]{8,25}$') &&
+        data.address is string && data.address.size() >= 5 && data.address.size() <= 300 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 80 &&
+        data.businessType in ['Bank Sampah', 'UMKM', 'Komunitas', 'Perusahaan', 'Sekolah/Kampus'] &&
+        data.capacityKgPerMonth is number && data.capacityKgPerMonth >= 0 && data.capacityKgPerMonth <= 1000000 &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.updatedAt is timestamp;
+    }
+
     function isValidPartner(data) {
       return data.keys().hasAll([
           'uid', 'email', 'businessName', 'picName', 'phone', 'address',
@@ -77,20 +102,10 @@ service cloud.firestore {
         ]) &&
         isValidId(data.uid) &&
         data.email is string && data.email.size() >= 5 && data.email.size() <= 150 &&
-        data.businessName is string && data.businessName.size() >= 2 && data.businessName.size() <= 120 &&
-        data.picName is string && data.picName.size() >= 2 && data.picName.size() <= 100 &&
-        data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 25 &&
-        data.phone.matches('^[0-9+\\-\\s()]{8,25}$') &&
-        data.address is string && data.address.size() >= 5 && data.address.size() <= 300 &&
-        data.city is string && data.city.size() >= 2 && data.city.size() <= 80 &&
-        data.businessType in ['Bank Sampah', 'UMKM', 'Komunitas', 'Perusahaan', 'Sekolah/Kampus'] &&
-        data.capacityKgPerMonth is number && data.capacityKgPerMonth >= 0 && data.capacityKgPerMonth <= 1000000 &&
-        data.notes is string && data.notes.size() <= 500 &&
-        data.status in ['Pending', 'Approved', 'Rejected', 'Suspended'] &&
-        data.rejectionReason is string && data.rejectionReason.size() <= 300 &&
+        isValidPartnerProfileFields(data) &&
+        isValidPartnerStatusFields(data) &&
         data.totalCollectedKg is number && data.totalCollectedKg >= 0 && data.totalCollectedKg <= 10000000 &&
-        data.createdAt is timestamp &&
-        data.updatedAt is timestamp;
+        data.createdAt is timestamp;
     }
 
     function isValidPickupRequest(data) {
@@ -100,11 +115,12 @@ service cloud.firestore {
           'status', 'actualWeightKg', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'partnerId', 'partnerName', 'pickupDate', 'timeSlot',
+          'partnerId', 'partnerDocId', 'partnerName', 'pickupDate', 'timeSlot',
           'estimatedWeightKg', 'plasticTypes', 'address', 'notes',
           'status', 'actualWeightKg', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.partnerId) &&
+        (!('partnerDocId' in data.keys()) || isValidId(data.partnerDocId)) &&
         data.partnerName is string && data.partnerName.size() >= 2 && data.partnerName.size() <= 120 &&
         data.pickupDate is string && data.pickupDate.size() == 10 &&
         data.pickupDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
@@ -235,8 +251,23 @@ service cloud.firestore {
 
     // 3. Partners (PII Protected + Tiered Update)
     match /partners/{partnerId} {
-      allow get: if isValidId(partnerId) && (isOwner(partnerId) || isAdmin());
-      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow get: if isValidId(partnerId) && (
+        isOwner(partnerId) ||
+        isAdmin() ||
+        (
+          isSignedIn() &&
+          resource != null && (
+            existing().get('uid', '') == request.auth.uid ||
+            (isVerifiedUser() && existing().get('email', '') == request.auth.token.email)
+          )
+        )
+      );
+      allow list: if isAdmin() || (
+        isSignedIn() && (
+          existing().get('uid', '') == request.auth.uid ||
+          (isVerifiedUser() && existing().get('email', '') == request.auth.token.email)
+        )
+      );
 
       allow create: if isOwner(partnerId) &&
         isValidId(partnerId) &&
@@ -248,14 +279,31 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
-      allow update: if isValidId(partnerId) && isValidPartner(incoming()) &&
-        incoming().uid == existing().uid &&
-        incoming().email == existing().email &&
-        incoming().createdAt == existing().createdAt &&
+      allow update: if isValidId(partnerId) && isValidPartnerStatusFields(incoming()) &&
+        incoming().get('uid', null) == existing().get('uid', null) &&
+        incoming().get('email', null) == existing().get('email', null) &&
+        incoming().get('createdAt', null) == existing().get('createdAt', null) &&
         incoming().updatedAt == request.time && (
-          isAdmin() || (
-            isOwner(partnerId) &&
-            existing().status in ['Pending', 'Approved'] &&
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rejectionReason', 'updatedAt'])
+          ) ||
+          (
+            isAdmin() &&
+            isValidPartnerProfileFields(incoming()) &&
+            incoming().get('totalCollectedKg', 0) is number &&
+            incoming().get('totalCollectedKg', 0) >= 0 &&
+            incoming().get('totalCollectedKg', 0) <= 10000000 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'businessName', 'picName', 'phone', 'address',
+              'city', 'businessType', 'capacityKgPerMonth', 'notes',
+              'status', 'rejectionReason', 'totalCollectedKg', 'updatedAt'
+            ])
+          ) ||
+          (
+            (isOwner(partnerId) || (isSignedIn() && existing().get('uid', '') == request.auth.uid)) &&
+            isValidPartnerProfileFields(incoming()) &&
+            existing().get('status', '') in ['Pending', 'Approved'] &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'businessName', 'picName', 'phone', 'address',
               'city', 'businessType', 'capacityKgPerMonth', 'notes', 'updatedAt'
@@ -278,9 +326,17 @@ service cloud.firestore {
         incoming().status == 'Requested' &&
         incoming().actualWeightKg == 0 &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time &&
-        exists(/databases/$(database)/documents/partners/$(request.auth.uid)) &&
-        get(/databases/$(database)/documents/partners/$(request.auth.uid)).data.status == 'Approved';
+        incoming().updatedAt == request.time && (
+          (
+            exists(/databases/$(database)/documents/partners/$(request.auth.uid)) &&
+            get(/databases/$(database)/documents/partners/$(request.auth.uid)).data.status == 'Approved'
+          ) || (
+            'partnerDocId' in incoming().keys() &&
+            exists(/databases/$(database)/documents/partners/$(incoming().partnerDocId)) &&
+            get(/databases/$(database)/documents/partners/$(incoming().partnerDocId)).data.get('uid', '') == request.auth.uid &&
+            get(/databases/$(database)/documents/partners/$(incoming().partnerDocId)).data.status == 'Approved'
+          )
+        );
 
       allow update: if isValidId(requestId) && isValidPickupRequest(incoming()) &&
         incoming().partnerId == existing().partnerId &&
