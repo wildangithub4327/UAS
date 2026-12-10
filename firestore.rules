@@ -261,6 +261,7 @@ service cloud.firestore {
           )
         )
       );
+
       allow list: if isAdmin() || (
         isSignedIn() && (
           existing().get('uid', '') == request.auth.uid ||
@@ -268,7 +269,9 @@ service cloud.firestore {
         )
       );
 
-      allow create: if isOwner(partnerId) &&
+      // Partner document IDs may be auto-generated.
+      // Ownership is verified using incoming().uid.
+      allow create: if isSignedIn() &&
         isValidId(partnerId) &&
         isValidPartner(incoming()) &&
         incoming().uid == request.auth.uid &&
@@ -278,11 +281,14 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
-      allow update: if isValidId(partnerId) && isValidPartnerStatusFields(incoming()) &&
+      allow update: if isValidId(partnerId) &&
+        isValidPartnerStatusFields(incoming()) &&
         incoming().updatedAt == request.time && (
           (
             isAdmin() &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'rejectionReason', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'rejectionReason', 'updatedAt'
+            ])
           ) ||
           (
             isAdmin() &&
@@ -300,7 +306,8 @@ service cloud.firestore {
             ])
           ) ||
           (
-            (isOwner(partnerId) || (isSignedIn() && existing().get('uid', '') == request.auth.uid)) &&
+            (isOwner(partnerId) ||
+              (isSignedIn() && existing().get('uid', '') == request.auth.uid)) &&
             isValidPartnerProfileFields(incoming()) &&
             incoming().get('uid', null) == existing().get('uid', null) &&
             incoming().get('email', null) == existing().get('email', null) &&
@@ -318,8 +325,13 @@ service cloud.firestore {
 
     // 4. Pickup Requests (Master Gate: Partner must be Approved)
     match /pickupRequests/{requestId} {
-      allow get: if isValidId(requestId) && (isAdmin() || (isSignedIn() && resource != null && existing().partnerId == request.auth.uid));
-      allow list: if isAdmin() || (isSignedIn() && existing().partnerId == request.auth.uid);
+      allow get: if isValidId(requestId) &&
+        (isAdmin() ||
+          (isSignedIn() && resource != null &&
+            existing().partnerId == request.auth.uid));
+
+      allow list: if isAdmin() ||
+        (isSignedIn() && existing().partnerId == request.auth.uid);
 
       allow create: if isSignedIn() &&
         isValidId(requestId) &&
@@ -332,7 +344,8 @@ service cloud.firestore {
           (
             exists(/databases/$(database)/documents/partners/$(request.auth.uid)) &&
             get(/databases/$(database)/documents/partners/$(request.auth.uid)).data.status == 'Approved'
-          ) || (
+          ) ||
+          (
             'partnerDocId' in incoming().keys() &&
             exists(/databases/$(database)/documents/partners/$(incoming().partnerDocId)) &&
             get(/databases/$(database)/documents/partners/$(incoming().partnerDocId)).data.get('uid', '') == request.auth.uid &&
@@ -340,16 +353,20 @@ service cloud.firestore {
           )
         );
 
-      allow update: if isValidId(requestId) && isValidPickupRequest(incoming()) &&
+      allow update: if isValidId(requestId) &&
+        isValidPickupRequest(incoming()) &&
         incoming().partnerId == existing().partnerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          isAdmin() || (
+          isAdmin() ||
+          (
             isSignedIn() &&
             existing().partnerId == request.auth.uid &&
             existing().status == 'Requested' &&
             incoming().status == 'Cancelled' &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'updatedAt'
+            ])
           )
         );
 
@@ -358,7 +375,9 @@ service cloud.firestore {
 
     // 5. Articles (Publicly readable when Published; Admin manages all)
     match /articles/{articleId} {
-      allow get: if isValidId(articleId) && ((resource != null && existing().status == 'Published') || isAdmin());
+      allow get: if isValidId(articleId) &&
+        ((resource != null && existing().status == 'Published') || isAdmin());
+
       allow list: if existing().status == 'Published' || isAdmin();
 
       allow create: if isAdmin() &&
@@ -380,12 +399,14 @@ service cloud.firestore {
     match /settings/{settingId} {
       allow get: if isValidId(settingId) && settingId == 'pickupSchedule';
       allow list: if false;
+
       allow create, update: if isAdmin() &&
         isValidId(settingId) &&
         settingId == 'pickupSchedule' &&
         isValidPickupSchedule(incoming()) &&
         incoming().updatedAt == request.time &&
         incoming().updatedBy == request.auth.uid;
+
       allow delete: if false;
     }
 
@@ -393,25 +414,30 @@ service cloud.firestore {
     match /dropbins/{dropbinId} {
       allow get: if isValidId(dropbinId);
       allow list: if true;
+
       allow create, update: if isAdmin() &&
         isValidId(dropbinId) &&
         isValidDropBin(incoming()) &&
         incoming().updatedAt == request.time;
+
       allow delete: if isAdmin() && isValidId(dropbinId);
     }
 
     // 8. Contacts (Public write-only create; Admin reads/manages)
     match /contacts/{contactId} {
       allow get, list: if isAdmin();
+
       allow create: if isValidId(contactId) &&
         isValidContact(incoming()) &&
         incoming().status == 'Baru' &&
         incoming().createdAt == request.time;
+
       allow update: if isAdmin() &&
         isValidId(contactId) &&
         isValidContact(incoming()) &&
         incoming().createdAt == existing().createdAt &&
         incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+
       allow delete: if isAdmin() && isValidId(contactId);
     }
   }
