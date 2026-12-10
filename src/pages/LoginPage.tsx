@@ -1,4 +1,3 @@
-
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, LogIn } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
@@ -47,8 +46,7 @@ export function LoginPage({
 
   const justLoggedInRef = useRef(false);
 
-  const isResolvingAuth =
-    !authReady || roleLoading || partnerLoading;
+  const isResolvingAuth = !authReady || roleLoading || partnerLoading;
 
   useEffect(() => {
     if (isResolvingAuth || !user) return;
@@ -57,34 +55,13 @@ export function LoginPage({
       justLoggedInRef.current = false;
 
       if (isAdmin) {
-        showToast(
-          'Berhasil masuk ke Dashboard Admin.',
-          'success'
-        );
-      } else if (partner?.status === 'Approved') {
-        showToast(
-          'Berhasil masuk ke Dashboard Mitra.',
-          'success'
-        );
-      } else if (partner?.status === 'Pending') {
-        showToast(
-          'Login berhasil. Akun Anda masih menunggu persetujuan Admin.',
-          'info'
-        );
-      } else if (partner?.status === 'Rejected') {
-        showToast(
-          'Pendaftaran akun mitra Anda ditolak.',
-          'error'
-        );
-      } else if (partner?.status === 'Suspended') {
-        showToast(
-          'Akun mitra Anda sedang ditangguhkan.',
-          'error'
-        );
+        showToast('Berhasil masuk ke Dashboard Admin.', 'success');
+      } else if (partner) {
+        showToast('Berhasil masuk ke Dashboard Mitra.', 'success');
       } else {
         showToast(
-          'Data profil mitra belum lengkap. Silakan lengkapi pendaftaran.',
-          'info'
+          'Akun berhasil login, tetapi data mitra belum ditemukan.',
+          'error'
         );
       }
     }
@@ -195,8 +172,8 @@ export function LoginPage({
               </h2>
 
               <p className="text-sm text-white/85 leading-relaxed">
-                Masuk dengan akun terdaftar untuk mengakses jadwal pickup,
-                memantau tonase plastik, dan mengelola operasional kemitraan BangBin.
+                Masuk dengan akun terdaftar untuk mengakses jadwal pickup, memantau tonase plastik,
+                dan mengelola operasional kemitraan BangBin.
               </p>
             </div>
           </div>
@@ -251,11 +228,7 @@ export function LoginPage({
                 </div>
               )}
 
-              <form
-                onSubmit={handleEmailLogin}
-                className="space-y-4"
-                noValidate
-              >
+              <form onSubmit={handleEmailLogin} className="space-y-4" noValidate>
                 <Input
                   label="Email"
                   type="email"
@@ -294,11 +267,7 @@ export function LoginPage({
 
               <div className="my-5 flex items-center gap-3">
                 <div className="h-px flex-1 bg-slate-200" />
-
-                <span className="text-xs font-bold text-bangbin-muted">
-                  atau
-                </span>
-
+                <span className="text-xs font-bold text-bangbin-muted">atau</span>
                 <div className="h-px flex-1 bg-slate-200" />
               </div>
 
