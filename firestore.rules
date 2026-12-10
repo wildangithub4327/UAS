@@ -1,0 +1,360 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') in ['admin', 'Admin', 'ADMIN']
+        ) ||
+        (isVerifiedUser() && request.auth.token.email == 'wild23043bd@student.nurulfikri.ac.id')
+      );
+    }
+
+    function isValidMitraUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'name', 'role', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 150 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.role == 'mitra' &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'name', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 150 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPartner(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'businessName', 'picName', 'phone', 'address',
+          'city', 'businessType', 'capacityKgPerMonth', 'notes', 'status',
+          'rejectionReason', 'totalCollectedKg', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'email', 'businessName', 'picName', 'phone', 'address',
+          'city', 'businessType', 'capacityKgPerMonth', 'notes', 'status',
+          'rejectionReason', 'totalCollectedKg', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 150 &&
+        data.businessName is string && data.businessName.size() >= 2 && data.businessName.size() <= 120 &&
+        data.picName is string && data.picName.size() >= 2 && data.picName.size() <= 100 &&
+        data.phone is string && data.phone.size() >= 8 && data.phone.size() <= 25 &&
+        data.phone.matches('^[0-9+\\-\\s()]{8,25}$') &&
+        data.address is string && data.address.size() >= 5 && data.address.size() <= 300 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 80 &&
+        data.businessType in ['Bank Sampah', 'UMKM', 'Komunitas', 'Perusahaan', 'Sekolah/Kampus'] &&
+        data.capacityKgPerMonth is number && data.capacityKgPerMonth >= 0 && data.capacityKgPerMonth <= 1000000 &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.status in ['Pending', 'Approved', 'Rejected', 'Suspended'] &&
+        data.rejectionReason is string && data.rejectionReason.size() <= 300 &&
+        data.totalCollectedKg is number && data.totalCollectedKg >= 0 && data.totalCollectedKg <= 10000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPickupRequest(data) {
+      return data.keys().hasAll([
+          'partnerId', 'partnerName', 'pickupDate', 'timeSlot',
+          'estimatedWeightKg', 'plasticTypes', 'address', 'notes',
+          'status', 'actualWeightKg', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'partnerId', 'partnerName', 'pickupDate', 'timeSlot',
+          'estimatedWeightKg', 'plasticTypes', 'address', 'notes',
+          'status', 'actualWeightKg', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.partnerId) &&
+        data.partnerName is string && data.partnerName.size() >= 2 && data.partnerName.size() <= 120 &&
+        data.pickupDate is string && data.pickupDate.size() == 10 &&
+        data.pickupDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        data.timeSlot is string && data.timeSlot.size() >= 3 && data.timeSlot.size() <= 50 &&
+        data.estimatedWeightKg is number && data.estimatedWeightKg > 0 && data.estimatedWeightKg <= 50000 &&
+        data.plasticTypes is list && data.plasticTypes.size() >= 1 && data.plasticTypes.size() <= 10 &&
+        data.plasticTypes[0] is string &&
+        data.address is string && data.address.size() >= 5 && data.address.size() <= 300 &&
+        data.notes is string && data.notes.size() <= 400 &&
+        data.status in ['Requested', 'Scheduled', 'Completed', 'Cancelled'] &&
+        data.actualWeightKg is number && data.actualWeightKg >= 0 && data.actualWeightKg <= 50000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidArticle(data) {
+      return data.keys().hasAll([
+          'title', 'slug', 'category', 'summary', 'content', 'imageUrl',
+          'storagePath', 'authorName', 'authorUid', 'status', 'isFeatured',
+          'publishedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'slug', 'category', 'summary', 'content', 'imageUrl',
+          'storagePath', 'authorName', 'authorUid', 'status', 'isFeatured',
+          'publishedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 5 && data.title.size() <= 180 &&
+        data.slug is string && data.slug.size() >= 3 && data.slug.size() <= 200 &&
+        data.slug.matches('^[a-z0-9\\-]+$') &&
+        data.category in ['Berita', 'Edukasi', 'Daur Ulang', 'Kemitraan', 'Komunitas'] &&
+        data.summary is string && data.summary.size() >= 10 && data.summary.size() <= 400 &&
+        data.content is string && data.content.size() >= 20 && data.content.size() <= 15000 &&
+        data.imageUrl is string && data.imageUrl.size() <= 1000 &&
+        data.storagePath is string && data.storagePath.size() <= 500 &&
+        data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 100 &&
+        isValidId(data.authorUid) &&
+        data.status in ['Draft', 'Published'] &&
+        data.isFeatured is bool &&
+        data.publishedAt is timestamp &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPickupSchedule(data) {
+      return data.keys().hasAll([
+          'operationalDays', 'startTime', 'endTime', 'dailyQuota',
+          'maxWeightPerPickupKg', 'notes', 'isPickupActive', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.keys().hasOnly([
+          'operationalDays', 'startTime', 'endTime', 'dailyQuota',
+          'maxWeightPerPickupKg', 'notes', 'isPickupActive', 'updatedAt', 'updatedBy'
+        ]) &&
+        data.operationalDays is list && data.operationalDays.size() <= 7 &&
+        data.operationalDays.hasOnly(['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu']) &&
+        data.startTime is string && data.startTime.size() == 5 &&
+        data.startTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$') &&
+        data.endTime is string && data.endTime.size() == 5 &&
+        data.endTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$') &&
+        data.dailyQuota is number && data.dailyQuota >= 1 && data.dailyQuota <= 1000 &&
+        data.maxWeightPerPickupKg is number && data.maxWeightPerPickupKg >= 1 && data.maxWeightPerPickupKg <= 50000 &&
+        data.notes is string && data.notes.size() <= 500 &&
+        data.isPickupActive is bool &&
+        data.updatedAt is timestamp &&
+        isValidId(data.updatedBy);
+    }
+
+    function isValidDropBin(data) {
+      return data.keys().hasAll([
+          'name', 'address', 'city', 'operatingHours',
+          'acceptedTypes', 'status', 'lat', 'lng', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'address', 'city', 'operatingHours',
+          'acceptedTypes', 'status', 'lat', 'lng', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 3 && data.name.size() <= 120 &&
+        data.address is string && data.address.size() >= 5 && data.address.size() <= 300 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 80 &&
+        data.operatingHours is string && data.operatingHours.size() >= 3 && data.operatingHours.size() <= 100 &&
+        data.acceptedTypes is list && data.acceptedTypes.size() >= 1 && data.acceptedTypes.size() <= 10 &&
+        data.acceptedTypes[0] is string &&
+        data.status in ['Aktif', 'Penuh', 'Maintenance'] &&
+        data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+        data.lng is number && data.lng >= -180 && data.lng <= 180 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidContact(data) {
+      return data.keys().hasAll(['name', 'email', 'subject', 'message', 'status', 'createdAt']) &&
+        data.keys().hasOnly(['name', 'email', 'subject', 'message', 'status', 'createdAt']) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.email is string && data.email.size() >= 5 && data.email.size() <= 150 &&
+        data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 160 &&
+        data.message is string && data.message.size() >= 10 && data.message.size() <= 2000 &&
+        data.status in ['Baru', 'Dibaca', 'Selesai'] &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. Test connection probe
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // 2. Admins & Users role registries
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminId) && isValidAdminUser(incoming()) &&
+        incoming().uid == adminId && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(adminId) && isValidAdminUser(incoming()) &&
+        incoming().uid == existing().uid && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(adminId) && adminId != request.auth.uid;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidMitraUser(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().role == 'mitra' &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // 3. Partners (PII Protected + Tiered Update)
+    match /partners/{partnerId} {
+      allow get: if isValidId(partnerId) && (isOwner(partnerId) || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+
+      allow create: if isOwner(partnerId) &&
+        isValidId(partnerId) &&
+        isValidPartner(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().status == 'Pending' &&
+        incoming().rejectionReason == '' &&
+        incoming().totalCollectedKg == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(partnerId) && isValidPartner(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isOwner(partnerId) &&
+            existing().status in ['Pending', 'Approved'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'businessName', 'picName', 'phone', 'address',
+              'city', 'businessType', 'capacityKgPerMonth', 'notes', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(partnerId);
+    }
+
+    // 4. Pickup Requests (Master Gate: Partner must be Approved)
+    match /pickupRequests/{requestId} {
+      allow get: if isValidId(requestId) && (isAdmin() || (isSignedIn() && resource != null && existing().partnerId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && existing().partnerId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+        isValidId(requestId) &&
+        isValidPickupRequest(incoming()) &&
+        incoming().partnerId == request.auth.uid &&
+        incoming().status == 'Requested' &&
+        incoming().actualWeightKg == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/partners/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/partners/$(request.auth.uid)).data.status == 'Approved';
+
+      allow update: if isValidId(requestId) && isValidPickupRequest(incoming()) &&
+        incoming().partnerId == existing().partnerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() || (
+            isSignedIn() &&
+            existing().partnerId == request.auth.uid &&
+            existing().status == 'Requested' &&
+            incoming().status == 'Cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    // 5. Articles (Publicly readable when Published; Admin manages all)
+    match /articles/{articleId} {
+      allow get: if isValidId(articleId) && ((resource != null && existing().status == 'Published') || isAdmin());
+      allow list: if existing().status == 'Published' || isAdmin();
+
+      allow create: if isAdmin() &&
+        isValidId(articleId) &&
+        isValidArticle(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        isValidId(articleId) &&
+        isValidArticle(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if isAdmin() && isValidId(articleId);
+    }
+
+    // 6. Settings (Pickup Schedule)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'pickupSchedule';
+      allow list: if false;
+      allow create, update: if isAdmin() &&
+        isValidId(settingId) &&
+        settingId == 'pickupSchedule' &&
+        isValidPickupSchedule(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
+
+    // 7. DropBins (Public stations map; Admin manages)
+    match /dropbins/{dropbinId} {
+      allow get: if isValidId(dropbinId);
+      allow list: if true;
+      allow create, update: if isAdmin() &&
+        isValidId(dropbinId) &&
+        isValidDropBin(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(dropbinId);
+    }
+
+    // 8. Contacts (Public write-only create; Admin reads/manages)
+    match /contacts/{contactId} {
+      allow get, list: if isAdmin();
+      allow create: if isValidId(contactId) &&
+        isValidContact(incoming()) &&
+        incoming().status == 'Baru' &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(contactId) &&
+        isValidContact(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']);
+      allow delete: if isAdmin() && isValidId(contactId);
+    }
+  }
+}

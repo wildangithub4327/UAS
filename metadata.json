@@ -1,0 +1,6 @@
+{
+  "name": "BangBin - Plastic Recycling Solutions",
+  "description": "Platform daur ulang sampah plastik BangBin dengan peta DropBin, edukasi lingkungan, berita terkini, serta portal terpadu untuk Mitra dan Admin.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
