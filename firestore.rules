@@ -39,8 +39,7 @@ service cloud.firestore {
         (
           exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') in ['admin', 'Admin', 'ADMIN']
-        ) ||
-        (isVerifiedUser() && request.auth.token.email == 'wild23043bd@student.nurulfikri.ac.id')
+        )
       );
     }
 
@@ -280,9 +279,6 @@ service cloud.firestore {
         incoming().updatedAt == request.time;
 
       allow update: if isValidId(partnerId) && isValidPartnerStatusFields(incoming()) &&
-        incoming().get('uid', null) == existing().get('uid', null) &&
-        incoming().get('email', null) == existing().get('email', null) &&
-        incoming().get('createdAt', null) == existing().get('createdAt', null) &&
         incoming().updatedAt == request.time && (
           (
             isAdmin() &&
@@ -291,6 +287,9 @@ service cloud.firestore {
           (
             isAdmin() &&
             isValidPartnerProfileFields(incoming()) &&
+            incoming().get('uid', null) == existing().get('uid', null) &&
+            incoming().get('email', null) == existing().get('email', null) &&
+            incoming().get('createdAt', null) == existing().get('createdAt', null) &&
             incoming().get('totalCollectedKg', 0) is number &&
             incoming().get('totalCollectedKg', 0) >= 0 &&
             incoming().get('totalCollectedKg', 0) <= 10000000 &&
@@ -303,6 +302,9 @@ service cloud.firestore {
           (
             (isOwner(partnerId) || (isSignedIn() && existing().get('uid', '') == request.auth.uid)) &&
             isValidPartnerProfileFields(incoming()) &&
+            incoming().get('uid', null) == existing().get('uid', null) &&
+            incoming().get('email', null) == existing().get('email', null) &&
+            incoming().get('createdAt', null) == existing().get('createdAt', null) &&
             existing().get('status', '') in ['Pending', 'Approved'] &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'businessName', 'picName', 'phone', 'address',
