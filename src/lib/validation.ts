@@ -217,13 +217,8 @@ export function resolveAccountDestination(params: {
   partnerStatus?: PartnerStatus | null;
 }): string {
   if (!params.hasUser) return '/login';
-
-  // Admin tetap diarahkan ke Dashboard Admin.
   if (params.isAdmin) return '/admin';
 
-  // Semua mitra yang memiliki status langsung masuk Dashboard Mitra.
-  // Status hanya ditampilkan sebagai informasi, bukan penghalang akses.
-  if (params.partnerStatus) return '/mitra';
-
-  return '/akses-bermasalah';
+  // Status mitra tidak lagi membatasi akses ke Dashboard Mitra.
+  return '/mitra';
 }
