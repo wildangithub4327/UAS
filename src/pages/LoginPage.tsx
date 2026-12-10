@@ -1,3 +1,4 @@
+
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, LogIn } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
@@ -31,6 +32,7 @@ export function LoginPage({
     signInWithGoogle,
     signInWithEmail,
   } = useAuth();
+
   const { showToast } = useToast();
 
   const [email, setEmail] = useState('');
@@ -38,62 +40,109 @@ export function LoginPage({
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<{
+    email?: string;
+    password?: string;
+  }>({});
+
   const justLoggedInRef = useRef(false);
 
-  const isResolvingAuth = !authReady || roleLoading || partnerLoading;
+  const isResolvingAuth =
+    !authReady || roleLoading || partnerLoading;
 
   useEffect(() => {
     if (isResolvingAuth || !user) return;
+
     if (justLoggedInRef.current) {
       justLoggedInRef.current = false;
+
       if (isAdmin) {
-        showToast('Berhasil masuk ke Dashboard Admin.', 'success');
+        showToast(
+          'Berhasil masuk ke Dashboard Admin.',
+          'success'
+        );
       } else if (partner?.status === 'Approved') {
-        showToast('Berhasil masuk ke Dashboard Mitra.', 'success');
+        showToast(
+          'Berhasil masuk ke Dashboard Mitra.',
+          'success'
+        );
       } else if (partner?.status === 'Pending') {
-        showToast('Akun belum disetujui oleh Admin.', 'info');
+        showToast(
+          'Login berhasil. Akun Anda masih menunggu persetujuan Admin.',
+          'info'
+        );
       } else if (partner?.status === 'Rejected') {
-        showToast('Pendaftaran akun mitra Anda ditolak.', 'error');
+        showToast(
+          'Pendaftaran akun mitra Anda ditolak.',
+          'error'
+        );
       } else if (partner?.status === 'Suspended') {
-        showToast('Akun mitra Anda sedang ditangguhkan.', 'error');
+        showToast(
+          'Akun mitra Anda sedang ditangguhkan.',
+          'error'
+        );
       } else {
-        showToast('Akun belum disetujui atau data mitra belum lengkap.', 'info');
+        showToast(
+          'Data profil mitra belum lengkap. Silakan lengkapi pendaftaran.',
+          'info'
+        );
       }
     }
+
     const dest = resolveAccountDestination({
       hasUser: true,
       isAdmin,
       partnerStatus: partner?.status ?? null,
     });
+
     onNavigate(dest, { replace: true });
-  }, [isResolvingAuth, user, isAdmin, partner?.status, onNavigate, showToast]);
+  }, [
+    isResolvingAuth,
+    user,
+    isAdmin,
+    partner?.status,
+    onNavigate,
+    showToast,
+  ]);
 
   const validate = () => {
-    const errs: { email?: string; password?: string } = {};
+    const errs: {
+      email?: string;
+      password?: string;
+    } = {};
+
     if (!VALIDATION_LIMITS.email.pattern.test(email.trim())) {
       errs.email = 'Masukkan alamat email yang valid.';
     }
+
     if (password.length < 6) {
       errs.password = 'Kata sandi minimal 6 karakter.';
     }
+
     setFieldErrors(errs);
+
     return Object.keys(errs).length === 0;
   };
 
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+
     if (loading || googleLoading) return;
+
     setErrorMsg(null);
+
     if (!validate()) return;
 
     setLoading(true);
     justLoggedInRef.current = true;
+
     try {
       await signInWithEmail(email, password);
     } catch (err) {
       justLoggedInRef.current = false;
+
       const msg = mapFirebaseErrorMessage(err);
+
       setErrorMsg(msg);
       showToast(msg, 'error');
     } finally {
@@ -103,14 +152,18 @@ export function LoginPage({
 
   const handleGoogleLogin = async () => {
     if (loading || googleLoading) return;
+
     setGoogleLoading(true);
     justLoggedInRef.current = true;
     setErrorMsg(null);
+
     try {
       await signInWithGoogle();
     } catch (err) {
       justLoggedInRef.current = false;
+
       const msg = mapFirebaseErrorMessage(err);
+
       setErrorMsg(msg);
       showToast(msg, 'error');
     } finally {
@@ -136,12 +189,14 @@ export function LoginPage({
               <p className="text-xs font-extrabold text-bangbin-green-soft tracking-wide">
                 Portal Mitra & Pengelola
               </p>
+
               <h2 className="text-xl sm:text-2xl font-extrabold leading-snug text-white">
                 Kelola Setoran & Penjemputan Plastik Lebih Mudah
               </h2>
+
               <p className="text-sm text-white/85 leading-relaxed">
-                Masuk dengan akun terdaftar untuk mengakses jadwal pickup, memantau tonase plastik,
-                dan mengelola operasional kemitraan BangBin.
+                Masuk dengan akun terdaftar untuk mengakses jadwal pickup,
+                memantau tonase plastik, dan mengelola operasional kemitraan BangBin.
               </p>
             </div>
           </div>
@@ -151,10 +206,12 @@ export function LoginPage({
               <CheckCircle2 className="w-4 h-4 text-bangbin-green-soft shrink-0" />
               <span>Penjadwalan pickup armada secara real-time</span>
             </li>
+
             <li className="flex items-center gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-bangbin-green-soft shrink-0" />
               <span>Pantauan status verifikasi dan riwayat tonase</span>
             </li>
+
             <li className="flex items-center gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-bangbin-green-soft shrink-0" />
               <span>Terhubung langsung dengan tim operasional pusat</span>
@@ -168,6 +225,7 @@ export function LoginPage({
             <h1 className="text-2xl sm:text-[28px] font-extrabold text-bangbin-ink leading-tight">
               Masuk ke Akun Anda
             </h1>
+
             <p className="text-sm text-bangbin-muted mt-1.5 leading-relaxed">
               Gunakan email & password terdaftar atau masuk dengan akun Google Anda.
             </p>
@@ -176,6 +234,7 @@ export function LoginPage({
           {isResolvingAuth || user ? (
             <div className="py-6 space-y-3">
               <LoadingSkeleton rows={3} />
+
               <p className="text-center text-xs font-bold text-bangbin-muted">
                 Memverifikasi peran dan mengarahkan ke halaman tujuan...
               </p>
@@ -192,7 +251,11 @@ export function LoginPage({
                 </div>
               )}
 
-              <form onSubmit={handleEmailLogin} className="space-y-4" noValidate>
+              <form
+                onSubmit={handleEmailLogin}
+                className="space-y-4"
+                noValidate
+              >
                 <Input
                   label="Email"
                   type="email"
@@ -231,7 +294,11 @@ export function LoginPage({
 
               <div className="my-5 flex items-center gap-3">
                 <div className="h-px flex-1 bg-slate-200" />
-                <span className="text-xs font-bold text-bangbin-muted">atau</span>
+
+                <span className="text-xs font-bold text-bangbin-muted">
+                  atau
+                </span>
+
                 <div className="h-px flex-1 bg-slate-200" />
               </div>
 
