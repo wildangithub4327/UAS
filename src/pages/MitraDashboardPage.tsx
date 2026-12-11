@@ -1,4 +1,3 @@
-
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
@@ -21,8 +20,7 @@ import { useAuth } from '@/src/contexts/AuthContext';
 import { useToast } from '@/src/contexts/ToastContext';
 import {
   createPickupRequest,
-  fetchPartnerDashboardData,
-  fetchPartnerPickupHistory,
+  fetchPartnerPickups,
 } from '@/src/lib/firestoreService';
 import {
   formatShortDateId,
@@ -133,13 +131,27 @@ export function MitraDashboardPage({
     setLoading(true);
 
     try {
-      const result = await fetchPartnerDashboardData(user.uid);
+      const pickups = await fetchPartnerPickups(user.uid);
+      const now = new Date();
+      const currentMonth = now.getMonth();
+      const currentYear = now.getFullYear();
+      const monthlyCollectedKg = pickups
+        .filter((pickup) => {
+          if (pickup.status !== 'Completed') return false;
+          const pickupDate = new Date(`${pickup.pickupDate}T00:00:00`);
+          return (
+            !Number.isNaN(pickupDate.getTime()) &&
+            pickupDate.getMonth() === currentMonth &&
+            pickupDate.getFullYear() === currentYear
+          );
+        })
+        .reduce((total, pickup) => total + (pickup.actualWeightKg || 0), 0);
 
       setDashboardData({
-        totalCollectedKg: result.totalCollectedKg ?? 0,
-        totalPickup: result.totalPickup ?? 0,
-        monthlyCollectedKg: result.monthlyCollectedKg ?? 0,
-        recentPickups: result.recentPickups ?? [],
+        totalCollectedKg: partner.totalCollectedKg ?? 0,
+        totalPickup: pickups.length,
+        monthlyCollectedKg,
+        recentPickups: pickups.slice(0, 5),
       });
     } catch (error) {
       showToast(mapFirebaseErrorMessage(error), 'error');
@@ -157,7 +169,7 @@ export function MitraDashboardPage({
     setHistoryLoading(true);
 
     try {
-      const result = await fetchPartnerPickupHistory(user.uid);
+      const result = await fetchPartnerPickups(user.uid);
       setPickupHistory(result);
     } catch (error) {
       showToast(mapFirebaseErrorMessage(error), 'error');
@@ -255,13 +267,12 @@ export function MitraDashboardPage({
 
     try {
       await createPickupRequest({
-        partnerUid: user.uid,
+        partnerId: user.uid,
         partnerName: partner.businessName,
-        partnerEmail: partner.email,
-        plasticType: pickupForm.plasticType,
+        pickupDate: pickupForm.preferredDate,
+        timeSlot: pickupForm.preferredTime,
         estimatedWeightKg: Number(pickupForm.estimatedWeightKg),
-        preferredDate: pickupForm.preferredDate,
-        preferredTime: pickupForm.preferredTime,
+        plasticTypes: [pickupForm.plasticType],
         address: pickupForm.address.trim(),
         notes: pickupForm.notes.trim(),
       });
@@ -357,23 +368,28 @@ export function MitraDashboardPage({
               </div>
             </div>
 
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 mb-5">
-              <p className="font-bold text-amber-900 text-sm">
-                Belum Aktif
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+              <p className="font-bold text-amber-800">
+                Data mitra belum tersedia
               </p>
-              <p className="text-sm text-amber-800 mt-1 leading-relaxed">
-                Akun Anda berhasil masuk, tetapi data pendaftaran mitra belum
-                ditemukan. Dashboard tetap dapat diakses. Silakan hubungi
-                pengelola BangBin untuk memeriksa data pendaftaran Anda.
+              <p className="text-sm text-amber-700 mt-1">
+                Akun Anda sudah berhasil masuk, tetapi informasi mitra belum
+                ditemukan. Silakan hubungi pengelola BangBin untuk pemeriksaan
+                data akun.
               </p>
             </div>
-
-            <p className="text-sm text-bangbin-muted">
-              Data profil dan informasi operasional akan ditampilkan setelah
-              data mitra berhasil dimuat.
-            </p>
           </section>
         </main>
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-bangbin-gray p-8">
+        <div className="max-w-7xl mx-auto space-y-4">
+          <LoadingSkeleton rows={6} />
+        </div>
       </div>
     );
   }
@@ -386,7 +402,6 @@ export function MitraDashboardPage({
             <div className="w-10 h-10 rounded-xl bg-bangbin-green text-white flex items-center justify-center">
               <Recycle className="w-5 h-5" />
             </div>
-
             <div>
               <h1 className="font-extrabold text-bangbin-ink">
                 Dashboard Mitra
@@ -397,202 +412,185 @@ export function MitraDashboardPage({
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
-            <span
-              className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-extrabold ${partnerStatusClass}`}
-            >
-              {partnerStatusLabel}
-            </span>
-
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleLogout}
-              icon={<LogOut className="w-4 h-4" />}
-            >
-              Keluar
-            </Button>
-          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleLogout}
+            icon={<LogOut className="w-4 h-4" />}
+          >
+            Keluar
+          </Button>
         </div>
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
-        <section className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+        <section className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <p className="text-sm font-bold text-bangbin-muted mb-1">
+              <p className="text-sm text-bangbin-muted">
                 Selamat datang,
               </p>
-
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-bangbin-ink">
+              <h2 className="text-2xl font-extrabold text-bangbin-ink mt-1">
                 {displayName}
               </h2>
-
-              <p className="text-sm text-bangbin-muted mt-2">
-                {displayPicName} · {displayCity}
+              <p className="text-sm text-bangbin-muted mt-1">
+                {displayCity}
               </p>
             </div>
 
-            <div
-              className={`rounded-xl border px-4 py-3 ${partnerStatusClass}`}
-            >
-              <p className="text-xs font-bold opacity-80 mb-1">
-                Status Mitra
-              </p>
-              <p className="font-extrabold">
+            <div className="flex flex-wrap items-center gap-3">
+              <span
+                className={`inline-flex items-center rounded-full border px-4 py-2 text-sm font-extrabold ${partnerStatusClass}`}
+              >
                 {partnerStatusLabel}
-              </p>
+              </span>
+
+              <Button
+                variant="orange"
+                onClick={() => setShowPickupForm(true)}
+                icon={<Plus className="w-4 h-4" />}
+              >
+                Ajukan Pickup
+              </Button>
             </div>
           </div>
 
           {partner.status !== 'Approved' && (
-            <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 flex gap-3">
-              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
+            <div className="mt-5 rounded-xl border border-amber-200 bg-amber-50 p-4 flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
               <div>
-                <p className="font-bold text-amber-900 text-sm">
-                  Mitra belum aktif
+                <p className="font-bold text-amber-800">
+                  Akun mitra Anda belum aktif
                 </p>
-                <p className="text-xs text-amber-800 mt-1 leading-relaxed">
-                  Status pendaftaran Anda masih belum aktif. Anda tetap dapat
-                  mengakses dashboard.
+                <p className="text-sm text-amber-700 mt-1">
+                  Data pendaftaran Anda sedang menunggu persetujuan pengelola
+                  BangBin. Anda tetap dapat melihat dashboard, tetapi layanan
+                  penjemputan akan mengikuti status akun mitra.
                 </p>
               </div>
             </div>
           )}
         </section>
 
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <div className="bg-white rounded-2xl border border-slate-200 p-5">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold text-bangbin-muted">
-                Total Plastik Terkumpul
-              </p>
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center">
+              <div>
+                <p className="text-sm text-bangbin-muted">
+                  Total Sampah Terkumpul
+                </p>
+                <p className="text-2xl font-extrabold text-bangbin-ink mt-2">
+                  {dashboardData.totalCollectedKg.toLocaleString('id-ID')} kg
+                </p>
+              </div>
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
                 <Leaf className="w-5 h-5" />
               </div>
             </div>
-
-            {loading ? (
-              <div className="mt-4">
-                <LoadingSkeleton rows={1} />
-              </div>
-            ) : (
-              <p className="text-2xl font-extrabold text-bangbin-ink mt-3">
-                {dashboardData.totalCollectedKg.toLocaleString('id-ID')} kg
-              </p>
-            )}
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 p-5">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold text-bangbin-muted">
-                Total Penjemputan
-              </p>
-              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 flex items-center justify-center">
+              <div>
+                <p className="text-sm text-bangbin-muted">
+                  Total Permintaan Pickup
+                </p>
+                <p className="text-2xl font-extrabold text-bangbin-ink mt-2">
+                  {dashboardData.totalPickup}
+                </p>
+              </div>
+              <div className="w-11 h-11 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
                 <Truck className="w-5 h-5" />
               </div>
             </div>
-
-            {loading ? (
-              <div className="mt-4">
-                <LoadingSkeleton rows={1} />
-              </div>
-            ) : (
-              <p className="text-2xl font-extrabold text-bangbin-ink mt-3">
-                {dashboardData.totalPickup}
-              </p>
-            )}
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 p-5">
             <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold text-bangbin-muted">
-                Plastik Bulan Ini
-              </p>
-              <div className="w-10 h-10 rounded-xl bg-orange-50 text-orange-700 flex items-center justify-center">
+              <div>
+                <p className="text-sm text-bangbin-muted">
+                  Sampah Terkumpul Bulan Ini
+                </p>
+                <p className="text-2xl font-extrabold text-bangbin-ink mt-2">
+                  {formattedMonthlyWeight} kg
+                </p>
+              </div>
+              <div className="w-11 h-11 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center">
                 <Activity className="w-5 h-5" />
               </div>
             </div>
+          </div>
 
-            {loading ? (
-              <div className="mt-4">
-                <LoadingSkeleton rows={1} />
+          <div className="bg-white rounded-2xl border border-slate-200 p-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm text-bangbin-muted">
+                  Status Kemitraan
+                </p>
+                <p className="text-lg font-extrabold text-bangbin-ink mt-2">
+                  {partnerStatusLabel}
+                </p>
               </div>
-            ) : (
-              <p className="text-2xl font-extrabold text-bangbin-ink mt-3">
-                {formattedMonthlyWeight} kg
-              </p>
-            )}
+              <div className="w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                <CheckCircle2 className="w-5 h-5" />
+              </div>
+            </div>
           </div>
         </section>
 
         <section className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-          <div className="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div>
-              <h3 className="text-lg font-extrabold text-bangbin-ink">
-                Aktivitas Kemitraan
-              </h3>
-              <p className="text-sm text-bangbin-muted mt-1">
-                Kelola permintaan pickup dan pantau riwayat penjemputan.
-              </p>
+          <div className="border-b border-slate-100 px-5 sm:px-6">
+            <div className="flex items-center gap-6">
+              <button
+                type="button"
+                onClick={() => setActiveTab('overview')}
+                className={`py-4 text-sm font-bold border-b-2 ${
+                  activeTab === 'overview'
+                    ? 'border-bangbin-green text-bangbin-green'
+                    : 'border-transparent text-bangbin-muted hover:text-bangbin-ink'
+                }`}
+              >
+                Ringkasan
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('history')}
+                className={`py-4 text-sm font-bold border-b-2 ${
+                  activeTab === 'history'
+                    ? 'border-bangbin-green text-bangbin-green'
+                    : 'border-transparent text-bangbin-muted hover:text-bangbin-ink'
+                }`}
+              >
+                Riwayat Pickup
+              </button>
             </div>
-
-            <Button
-              variant="orange"
-              onClick={() => setShowPickupForm(true)}
-              icon={<Plus className="w-4 h-4" />}
-            >
-              Ajukan Pickup
-            </Button>
-          </div>
-
-          <div className="flex gap-2 px-5 sm:px-6 pt-4">
-            <button
-              type="button"
-              onClick={() => setActiveTab('overview')}
-              className={`px-4 py-2 rounded-lg text-sm font-bold ${
-                activeTab === 'overview'
-                  ? 'bg-bangbin-green text-white'
-                  : 'text-bangbin-muted hover:bg-slate-100'
-              }`}
-            >
-              Ringkasan
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('history')}
-              className={`px-4 py-2 rounded-lg text-sm font-bold ${
-                activeTab === 'history'
-                  ? 'bg-bangbin-green text-white'
-                  : 'text-bangbin-muted hover:bg-slate-100'
-              }`}
-            >
-              Riwayat Pickup
-            </button>
           </div>
 
           <div className="p-5 sm:p-6">
             {activeTab === 'overview' ? (
               <div className="space-y-4">
-                <div className="flex items-center justify-between gap-3">
-                  <h4 className="font-extrabold text-bangbin-ink">
-                    Pickup Terbaru
-                  </h4>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-lg font-extrabold text-bangbin-ink">
+                      Permintaan Pickup Terbaru
+                    </h3>
+                    <p className="text-sm text-bangbin-muted mt-1">
+                      Daftar permintaan penjemputan yang terakhir dibuat.
+                    </p>
+                  </div>
 
                   <button
                     type="button"
                     onClick={() => setActiveTab('history')}
-                    className="text-xs font-bold text-bangbin-green hover:underline flex items-center gap-1"
+                    className="inline-flex items-center gap-2 text-sm font-bold text-bangbin-green hover:underline"
                   >
                     Lihat semua
-                    <ArrowRight className="w-3 h-3" />
+                    <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
 
-                {loading ? (
-                  <LoadingSkeleton rows={3} />
-                ) : dashboardData.recentPickups.length === 0 ? (
+                {dashboardData.recentPickups.length === 0 ? (
                   <div className="text-center py-10">
                     <Package className="w-10 h-10 text-slate-300 mx-auto mb-3" />
                     <p className="font-bold text-bangbin-ink">
@@ -611,11 +609,11 @@ export function MitraDashboardPage({
                       >
                         <div>
                           <p className="font-bold text-bangbin-ink">
-                            {pickup.plasticType}
+                            {pickup.plasticTypes?.join(', ') || '-'}
                           </p>
                           <p className="text-xs text-bangbin-muted mt-1">
-                            {formatShortDateId(pickup.preferredDate)} ·{' '}
-                            {pickup.preferredTime}
+                            {formatShortDateId(pickup.pickupDate)} ·{' '}
+                            {pickup.timeSlot}
                           </p>
                         </div>
 
@@ -666,10 +664,10 @@ export function MitraDashboardPage({
                             className="border-b border-slate-50"
                           >
                             <td className="py-3 pr-4">
-                              {formatShortDateId(pickup.preferredDate)}
+                              {formatShortDateId(pickup.pickupDate)}
                             </td>
                             <td className="py-3 pr-4">
-                              {pickup.plasticType}
+                              {pickup.plasticTypes?.join(', ') || '-'}
                             </td>
                             <td className="py-3 pr-4">
                               {pickup.estimatedWeightKg} kg
