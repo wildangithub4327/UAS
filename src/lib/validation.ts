@@ -218,7 +218,7 @@ export function resolveAccountDestination(params: {
 }): string {
   if (!params.hasUser) return '/login';
   if (params.isAdmin) return '/admin';
-
-  // Status mitra tidak lagi membatasi akses ke Dashboard Mitra.
+  // Semua akun non-admin yang berhasil login langsung masuk Dashboard Mitra.
+  // Status mitra hanya ditampilkan sebagai informasi, bukan penghalang akses.
   return '/mitra';
 }
