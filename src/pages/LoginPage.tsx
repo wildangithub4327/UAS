@@ -1,187 +1,259 @@
 
-import React, { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
-import { Eye, EyeOff, Lock, Mail, ArrowRight, Recycle } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { AlertCircle, CheckCircle2, LogIn } from 'lucide-react';
 import { useAuth } from '@/src/contexts/AuthContext';
 import { useToast } from '@/src/contexts/ToastContext';
-import { resolveAccountDestination } from '@/src/lib/validation';
+import {
+  mapFirebaseErrorMessage,
+  resolveAccountDestination,
+  VALIDATION_LIMITS,
+} from '@/src/lib/validation';
+import {
+  Button,
+  Input,
+  LoadingSkeleton,
+  PasswordInput,
+} from '@/src/components/ui/DesignSystem';
 
-interface LoginPageProps {
+const BANGBIN_AUTH_LOGO_PATH = `${import.meta.env.BASE_URL}assets/aistudio/IMG_20261017_123444_283.jpg_35be5faf.jpeg`;
+
+export function LoginPage({
+  onNavigate,
+}: {
   onNavigate: (path: string, options?: { replace?: boolean }) => void;
-}
-
-export function LoginPage({ onNavigate }: LoginPageProps) {
-  const { user, isAdmin, authReady, roleLoading, loginWithEmail, loginWithGoogle } = useAuth();
+}) {
+  const {
+    authReady,
+    roleLoading,
+    user,
+    isAdmin,
+    partner,
+    signInWithGoogle,
+    signInWithEmail,
+  } = useAuth();
   const { showToast } = useToast();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
+  const justLoggedInRef = useRef(false);
+
+  const isResolvingAuth = !authReady || roleLoading;
 
   useEffect(() => {
-    if (!authReady || roleLoading || !user) return;
-
-    const destination = resolveAccountDestination({
+    if (isResolvingAuth || !user) return;
+    if (justLoggedInRef.current) {
+      justLoggedInRef.current = false;
+      if (isAdmin) {
+        showToast('Berhasil masuk ke Dashboard Admin.', 'success');
+      } else {
+        showToast('Berhasil masuk ke Dashboard Mitra.', 'success');
+      }
+    }
+    const dest = resolveAccountDestination({
       hasUser: true,
       isAdmin,
+      partnerStatus: partner?.status ?? null,
     });
+    onNavigate(dest, { replace: true });
+  }, [isResolvingAuth, user, isAdmin, partner?.status, onNavigate, showToast]);
 
-    onNavigate(destination, { replace: true });
-  }, [authReady, roleLoading, user, isAdmin, onNavigate]);
-
-  const handleEmailLogin = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-
-    if (!email.trim() || !password) {
-      showToast('Masukkan email dan kata sandi terlebih dahulu.', 'error');
-      return;
+  const validate = () => {
+    const errs: { email?: string; password?: string } = {};
+    if (!VALIDATION_LIMITS.email.pattern.test(email.trim())) {
+      errs.email = 'Masukkan alamat email yang valid.';
     }
+    if (password.length < 6) {
+      errs.password = 'Kata sandi minimal 6 karakter.';
+    }
+    setFieldErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
 
-    setIsSubmitting(true);
+  const handleEmailLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (loading || googleLoading) return;
+    setErrorMsg(null);
+    if (!validate()) return;
+
+    setLoading(true);
+    justLoggedInRef.current = true;
     try {
-      await loginWithEmail(email.trim(), password);
-      showToast('Login berhasil. Mengarahkan ke dashboard...', 'success');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Gagal masuk. Silakan coba kembali.';
-      showToast(message, 'error');
+      await signInWithEmail(email, password);
+    } catch (err) {
+      justLoggedInRef.current = false;
+      const msg = mapFirebaseErrorMessage(err);
+      setErrorMsg(msg);
+      showToast(msg, 'error');
     } finally {
-      setIsSubmitting(false);
+      setLoading(false);
     }
   };
 
   const handleGoogleLogin = async () => {
-    setIsGoogleLoading(true);
+    if (loading || googleLoading) return;
+    setGoogleLoading(true);
+    justLoggedInRef.current = true;
+    setErrorMsg(null);
     try {
-      await loginWithGoogle();
-      showToast('Login Google berhasil.', 'success');
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Login Google gagal.';
-      showToast(message, 'error');
+      await signInWithGoogle();
+    } catch (err) {
+      justLoggedInRef.current = false;
+      const msg = mapFirebaseErrorMessage(err);
+      setErrorMsg(msg);
+      showToast(msg, 'error');
     } finally {
-      setIsGoogleLoading(false);
+      setGoogleLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-bangbin-gray flex items-center justify-center px-4 py-12">
-      <motion.div
-        initial={{ opacity: 0, y: 18 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.35 }}
-        className="w-full max-w-md"
-      >
-        <div className="text-center mb-8">
-          <button
-            type="button"
-            onClick={() => onNavigate('/')}
-            className="inline-flex items-center gap-2 mb-5"
-          >
-            <div className="w-12 h-12 rounded-2xl bg-bangbin-green text-white flex items-center justify-center">
-              <Recycle size={26} />
-            </div>
-            <span className="text-2xl font-bold text-bangbin-dark">BangBin</span>
-          </button>
-          <h1 className="text-2xl font-bold text-bangbin-dark">Selamat Datang Kembali</h1>
-          <p className="text-gray-500 mt-2">Masuk untuk melanjutkan ke Dashboard Mitra BangBin.</p>
-        </div>
-
-        <div className="bg-white rounded-3xl shadow-sm border border-gray-100 p-7 sm:p-8">
-          <form onSubmit={handleEmailLogin} className="space-y-5">
-            <div>
-              <label htmlFor="email" className="block text-sm font-semibold text-gray-700 mb-2">
-                Email
-              </label>
-              <div className="relative">
-                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-                <input
-                  id="email"
-                  type="email"
-                  value={email}
-                  onChange={(event) => setEmail(event.target.value)}
-                  placeholder="nama@email.com"
-                  autoComplete="email"
-                  required
-                  className="w-full rounded-xl border border-gray-200 py-3.5 pl-11 pr-4 outline-none transition focus:border-bangbin-green focus:ring-2 focus:ring-bangbin-green/10"
-                />
-              </div>
+    <div className="min-h-[82vh] bg-gradient-to-b from-bangbin-green-light/70 via-white to-bangbin-gray/60 py-10 sm:py-14 px-4 flex items-center justify-center">
+      <div className="max-w-[980px] w-full bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
+        <aside className="lg:col-span-5 bg-bangbin-green text-white p-7 sm:p-9 flex flex-col justify-between gap-8">
+          <div className="space-y-6">
+            <div className="bg-white rounded-2xl px-6 py-4 aspect-[16/10] w-full overflow-hidden flex items-center justify-center shadow-xs">
+              <img
+                src={BANGBIN_AUTH_LOGO_PATH}
+                alt="BangBin Plastic Recycling Solutions"
+                className="w-full h-full object-contain scale-[1.55]"
+              />
             </div>
 
-            <div>
-              <label htmlFor="password" className="block text-sm font-semibold text-gray-700 mb-2">
-                Kata Sandi
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-                <input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  placeholder="Masukkan kata sandi"
-                  autoComplete="current-password"
-                  required
-                  className="w-full rounded-xl border border-gray-200 py-3.5 pl-11 pr-12 outline-none transition focus:border-bangbin-green focus:ring-2 focus:ring-bangbin-green/10"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((value) => !value)}
-                  aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                  className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700"
-                >
-                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
+            <div className="space-y-2.5">
+              <p className="text-xs font-extrabold text-bangbin-green-soft tracking-wide">
+                Portal Mitra & Pengelola
+              </p>
+              <h2 className="text-xl sm:text-2xl font-extrabold leading-snug text-white">
+                Kelola Setoran & Penjemputan Plastik Lebih Mudah
+              </h2>
+              <p className="text-sm text-white/85 leading-relaxed">
+                Masuk dengan akun terdaftar untuk mengakses jadwal pickup, memantau tonase plastik,
+                dan mengelola operasional kemitraan BangBin.
+              </p>
             </div>
-
-            <button
-              type="submit"
-              disabled={isSubmitting || isGoogleLoading}
-              className="w-full rounded-xl bg-bangbin-green text-white font-semibold py-3.5 flex items-center justify-center gap-2 transition hover:bg-bangbin-green-dark disabled:opacity-60 disabled:cursor-not-allowed"
-            >
-              {isSubmitting ? 'Memproses...' : 'Masuk'}
-              {!isSubmitting && <ArrowRight size={18} />}
-            </button>
-          </form>
-
-          <div className="flex items-center gap-3 my-6">
-            <div className="h-px bg-gray-200 flex-1" />
-            <span className="text-xs text-gray-400">ATAU</span>
-            <div className="h-px bg-gray-200 flex-1" />
           </div>
 
-          <button
-            type="button"
-            onClick={handleGoogleLogin}
-            disabled={isGoogleLoading || isSubmitting}
-            className="w-full rounded-xl border border-gray-200 text-gray-700 font-semibold py-3.5 flex items-center justify-center gap-3 transition hover:bg-gray-50 disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            <svg viewBox="0 0 48 48" className="w-5 h-5" aria-hidden="true">
-              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.73 7.18l7.28 5.65c4.25-3.92 7.49-9.72 7.49-17.3z" />
-              <path fill="#FBBC05" d="M10.54 28.59a14.4 14.4 0 0 1 0-9.18l-7.98-6.19a23.96 23.96 0 0 0 0 21.56l7.98-6.19z" />
-              <path fill="#34A853" d="M24 48c6.47 0 11.9-2.13 15.86-5.8l-7.28-5.65c-2.02 1.35-4.6 2.15-8.58 2.15-6.26 0-11.57-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-            </svg>
-            {isGoogleLoading ? 'Menghubungkan...' : 'Masuk dengan Google'}
-          </button>
+          <ul className="space-y-2.5 pt-5 border-t border-white/15 text-xs sm:text-sm text-white/90 font-semibold">
+            <li className="flex items-center gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-bangbin-green-soft shrink-0" />
+              <span>Penjadwalan pickup armada secara real-time</span>
+            </li>
+            <li className="flex items-center gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-bangbin-green-soft shrink-0" />
+              <span>Pantauan status verifikasi dan riwayat tonase</span>
+            </li>
+            <li className="flex items-center gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-bangbin-green-soft shrink-0" />
+              <span>Terhubung langsung dengan tim operasional pusat</span>
+            </li>
+          </ul>
+        </aside>
 
-          <p className="text-center text-sm text-gray-500 mt-7">
-            Belum memiliki akun?{' '}
-            <button
-              type="button"
-              onClick={() => onNavigate('/daftar-mitra')}
-              className="font-semibold text-bangbin-green hover:underline"
-            >
-              Daftar Mitra
-            </button>
-          </p>
+        <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-center">
+          <div className="mb-7">
+            <h1 className="text-2xl sm:text-[28px] font-extrabold text-bangbin-ink leading-tight">
+              Masuk ke Akun Anda
+            </h1>
+            <p className="text-sm text-bangbin-muted mt-1.5 leading-relaxed">
+              Gunakan email & password terdaftar atau masuk dengan akun Google Anda.
+            </p>
+          </div>
+
+          {isResolvingAuth || user ? (
+            <div className="py-6 space-y-3">
+              <LoadingSkeleton rows={3} />
+              <p className="text-center text-xs font-bold text-bangbin-muted">
+                Memverifikasi peran dan mengarahkan ke halaman tujuan...
+              </p>
+            </div>
+          ) : (
+            <>
+              {errorMsg && (
+                <div
+                  role="alert"
+                  className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-800 flex items-start gap-2.5"
+                >
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleEmailLogin} className="space-y-4" noValidate>
+                <Input
+                  label="Email"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="nama@instansi.id"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  error={fieldErrors.email}
+                  required
+                />
+
+                <PasswordInput
+                  label="Password"
+                  autoComplete="current-password"
+                  placeholder="Masukkan password Anda"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  error={fieldErrors.password}
+                  required
+                />
+
+                <div className="pt-2">
+                  <Button
+                    type="submit"
+                    variant="orange"
+                    size="lg"
+                    className="w-full"
+                    loading={loading}
+                    disabled={googleLoading}
+                    icon={<LogIn className="w-4 h-4" />}
+                  >
+                    Login
+                  </Button>
+                </div>
+              </form>
+
+              <div className="my-5 flex items-center gap-3">
+                <div className="h-px flex-1 bg-slate-200" />
+                <span className="text-xs font-bold text-bangbin-muted">atau</span>
+                <div className="h-px flex-1 bg-slate-200" />
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                className="w-full"
+                loading={googleLoading}
+                disabled={loading}
+                onClick={handleGoogleLogin}
+              >
+                Masuk dengan Google
+              </Button>
+
+              <p className="mt-7 pt-5 border-t border-slate-100 text-center text-sm text-bangbin-muted">
+                Belum memiliki akun mitra?{' '}
+                <a
+                  href="/daftar-mitra"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/daftar-mitra');
+                  }}
+                  className="font-extrabold text-bangbin-green hover:text-bangbin-orange transition-colors"
+                >
+                  Daftar di sini
+                </a>
+              </p>
+            </>
+          )}
         </div>
-
-        <p className="text-center text-xs text-gray-400 mt-6">
-          Dengan masuk, Anda menyetujui ketentuan penggunaan layanan BangBin.
-        </p>
-      </motion.div>
+      </div>
     </div>
   );
 }
