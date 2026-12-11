@@ -1,3 +1,4 @@
+
 import React, { useCallback, useEffect, useState } from 'react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
@@ -46,6 +47,7 @@ function withBasePath(routePath: string): string {
 function AppRouter() {
   const { authReady, roleLoading, partnerLoading, user, isAdmin, partner, isRegistering } =
     useAuth();
+
   const [currentPath, setCurrentPath] = useState<string>(() =>
     stripBasePath(window.location.pathname)
   );
@@ -54,13 +56,16 @@ function AppRouter() {
     const onPopState = () => {
       setCurrentPath(stripBasePath(window.location.pathname));
     };
+
     window.addEventListener('popstate', onPopState);
+
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const navigate = useCallback((path: string, options?: { replace?: boolean }) => {
     const next = normalizePath(path);
     const browserPath = withBasePath(next);
+
     if (next !== stripBasePath(window.location.pathname)) {
       if (options?.replace) {
         window.history.replaceState({}, '', browserPath);
@@ -70,6 +75,7 @@ function AppRouter() {
     } else if (options?.replace) {
       window.history.replaceState({}, '', browserPath);
     }
+
     setCurrentPath(next);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
@@ -93,3 +99,159 @@ function AppRouter() {
       isAdmin,
       partnerStatus: partner?.status ?? null,
     });
+
+    if (currentPath !== dest) {
+      navigate(dest, { replace: true });
+    }
+  }, [
+    isResolvingAuth,
+    isRegistering,
+    user,
+    isAdmin,
+    partner?.status,
+    isDashboardRoute,
+    currentPath,
+    navigate,
+  ]);
+
+  const renderPage = () => {
+    if (currentPath === '/') return <HomePage onNavigate={navigate} />;
+
+    if (currentPath === '/tentang-kami') {
+      return <TentangKamiPage onNavigate={navigate} />;
+    }
+
+    if (currentPath === '/program-kemitraan') {
+      return <ProgramKemitraanPage onNavigate={navigate} />;
+    }
+
+    if (currentPath === '/dropbin-map') {
+      return <DropBinMapPage onNavigate={navigate} />;
+    }
+
+    if (currentPath === '/edukasi') {
+      return <EdukasiPage onNavigate={navigate} />;
+    }
+
+    if (currentPath === '/artikel') {
+      return <ArtikelPage onNavigate={navigate} />;
+    }
+
+    if (currentPath.startsWith('/artikel/')) {
+      const articleId = currentPath.slice('/artikel/'.length);
+      return <ArtikelDetailPage articleId={articleId} onNavigate={navigate} />;
+    }
+
+    if (currentPath === '/kontak') return <KontakPage />;
+
+    if (currentPath === '/login') {
+      return <LoginPage onNavigate={navigate} />;
+    }
+
+    if (currentPath === '/daftar-mitra') {
+      return <DaftarMitraPage onNavigate={navigate} />;
+    }
+
+    if (currentPath === '/mitra') {
+      return <MitraDashboardPage onNavigate={navigate} />;
+    }
+
+    if (currentPath === '/admin') {
+      return <AdminDashboardPage onNavigate={navigate} />;
+    }
+
+    if (currentPath === '/menunggu-persetujuan') {
+      return <AccountStatusPage mode="pending" onNavigate={navigate} />;
+    }
+
+    if (currentPath === '/pendaftaran-ditolak') {
+      return <AccountStatusPage mode="rejected" onNavigate={navigate} />;
+    }
+
+    if (currentPath === '/akun-ditangguhkan') {
+      return <AccountStatusPage mode="suspended" onNavigate={navigate} />;
+    }
+
+    if (currentPath === '/akses-bermasalah') {
+      return <AccountStatusPage mode="access-issue" onNavigate={navigate} />;
+    }
+
+    return <HomePage onNavigate={navigate} />;
+  };
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-white p-8 max-w-4xl mx-auto flex items-center">
+        <div className="w-full">
+          <LoadingSkeleton rows={5} />
+        </div>
+      </div>
+    );
+  }
+
+  // Pengguna yang sudah login (kecuali saat proses aktif registrasi)
+  // tidak pernah melihat Navbar/Company Profile.
+  const isAuthenticatedArea = Boolean(user && !isRegistering) || isDashboardRoute;
+
+  if (isAuthenticatedArea) {
+    if (!isDashboardRoute) {
+      return (
+        <div className="min-h-screen bg-bangbin-gray p-8 max-w-4xl mx-auto flex items-center">
+          <div className="w-full">
+            <LoadingSkeleton rows={5} />
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={currentPath}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+        >
+          {renderPage()}
+        </motion.div>
+      </AnimatePresence>
+    );
+  }
+
+  return (
+    <div className="min-h-screen flex flex-col bg-white">
+      <Navbar currentPath={currentPath} onNavigate={navigate} />
+
+      <main className="flex-1">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={currentPath}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+          >
+            {renderPage()}
+          </motion.div>
+        </AnimatePresence>
+      </main>
+
+      <Footer onNavigate={navigate} />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <MotionConfig reducedMotion="user">
+        <ToastProvider>
+          <AuthProvider>
+            <AppRouter />
+          </AuthProvider>
+        </ToastProvider>
+      </MotionConfig>
+    </ErrorBoundary>
+  );
+}
