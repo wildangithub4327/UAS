@@ -45,9 +45,7 @@ function withBasePath(routePath: string): string {
 }
 
 function AppRouter() {
-  const { authReady, roleLoading, partnerLoading, user, isAdmin, partner, isRegistering } =
-    useAuth();
-
+  const { authReady, roleLoading, user, isAdmin, partner, isRegistering } = useAuth();
   const [currentPath, setCurrentPath] = useState<string>(() =>
     stripBasePath(window.location.pathname)
   );
@@ -56,16 +54,13 @@ function AppRouter() {
     const onPopState = () => {
       setCurrentPath(stripBasePath(window.location.pathname));
     };
-
     window.addEventListener('popstate', onPopState);
-
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const navigate = useCallback((path: string, options?: { replace?: boolean }) => {
     const next = normalizePath(path);
     const browserPath = withBasePath(next);
-
     if (next !== stripBasePath(window.location.pathname)) {
       if (options?.replace) {
         window.history.replaceState({}, '', browserPath);
@@ -75,14 +70,19 @@ function AppRouter() {
     } else if (options?.replace) {
       window.history.replaceState({}, '', browserPath);
     }
-
     setCurrentPath(next);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const isDashboardRoute = currentPath === '/mitra' || currentPath === '/admin';
+  const isDashboardRoute =
+    currentPath === '/mitra' ||
+    currentPath === '/admin' ||
+    currentPath === '/menunggu-persetujuan' ||
+    currentPath === '/pendaftaran-ditolak' ||
+    currentPath === '/akun-ditangguhkan' ||
+    currentPath === '/akses-bermasalah';
 
-  const isResolvingAuth = !authReady || roleLoading || partnerLoading;
+  const isResolvingAuth = !authReady || roleLoading;
 
   useEffect(() => {
     if (isResolvingAuth || isRegistering) return;
@@ -116,62 +116,29 @@ function AppRouter() {
 
   const renderPage = () => {
     if (currentPath === '/') return <HomePage onNavigate={navigate} />;
-
-    if (currentPath === '/tentang-kami') {
-      return <TentangKamiPage onNavigate={navigate} />;
-    }
-
-    if (currentPath === '/program-kemitraan') {
-      return <ProgramKemitraanPage onNavigate={navigate} />;
-    }
-
-    if (currentPath === '/dropbin-map') {
-      return <DropBinMapPage onNavigate={navigate} />;
-    }
-
-    if (currentPath === '/edukasi') {
-      return <EdukasiPage onNavigate={navigate} />;
-    }
-
-    if (currentPath === '/artikel') {
-      return <ArtikelPage onNavigate={navigate} />;
-    }
-
+    if (currentPath === '/tentang-kami') return <TentangKamiPage onNavigate={navigate} />;
+    if (currentPath === '/program-kemitraan') return <ProgramKemitraanPage onNavigate={navigate} />;
+    if (currentPath === '/dropbin-map') return <DropBinMapPage onNavigate={navigate} />;
+    if (currentPath === '/edukasi') return <EdukasiPage onNavigate={navigate} />;
+    if (currentPath === '/artikel') return <ArtikelPage onNavigate={navigate} />;
     if (currentPath.startsWith('/artikel/')) {
       const articleId = currentPath.slice('/artikel/'.length);
       return <ArtikelDetailPage articleId={articleId} onNavigate={navigate} />;
     }
-
     if (currentPath === '/kontak') return <KontakPage />;
-
-    if (currentPath === '/login') {
-      return <LoginPage onNavigate={navigate} />;
-    }
-
-    if (currentPath === '/daftar-mitra') {
-      return <DaftarMitraPage onNavigate={navigate} />;
-    }
-
-    if (currentPath === '/mitra') {
-      return <MitraDashboardPage onNavigate={navigate} />;
-    }
-
-    if (currentPath === '/admin') {
-      return <AdminDashboardPage onNavigate={navigate} />;
-    }
-
+    if (currentPath === '/login') return <LoginPage onNavigate={navigate} />;
+    if (currentPath === '/daftar-mitra') return <DaftarMitraPage onNavigate={navigate} />;
+    if (currentPath === '/mitra') return <MitraDashboardPage onNavigate={navigate} />;
+    if (currentPath === '/admin') return <AdminDashboardPage onNavigate={navigate} />;
     if (currentPath === '/menunggu-persetujuan') {
       return <AccountStatusPage mode="pending" onNavigate={navigate} />;
     }
-
     if (currentPath === '/pendaftaran-ditolak') {
       return <AccountStatusPage mode="rejected" onNavigate={navigate} />;
     }
-
     if (currentPath === '/akun-ditangguhkan') {
       return <AccountStatusPage mode="suspended" onNavigate={navigate} />;
     }
-
     if (currentPath === '/akses-bermasalah') {
       return <AccountStatusPage mode="access-issue" onNavigate={navigate} />;
     }
@@ -189,8 +156,7 @@ function AppRouter() {
     );
   }
 
-  // Pengguna yang sudah login (kecuali saat proses aktif registrasi)
-  // tidak pernah melihat Navbar/Company Profile.
+  // Pengguna yang sudah login (kecuali saat proses aktif registrasi) tidak pernah melihat Navbar/Company Profile
   const isAuthenticatedArea = Boolean(user && !isRegistering) || isDashboardRoute;
 
   if (isAuthenticatedArea) {
@@ -222,7 +188,6 @@ function AppRouter() {
   return (
     <div className="min-h-screen flex flex-col bg-white">
       <Navbar currentPath={currentPath} onNavigate={navigate} />
-
       <main className="flex-1">
         <AnimatePresence mode="wait">
           <motion.div
@@ -236,7 +201,6 @@ function AppRouter() {
           </motion.div>
         </AnimatePresence>
       </main>
-
       <Footer onNavigate={navigate} />
     </div>
   );
