@@ -76,7 +76,7 @@ export function MitraDashboardPage({
     user,
     isAdmin,
     partner,
-    signOut,
+    logout,
   } = useAuth();
 
   const { showToast } = useToast();
@@ -197,7 +197,7 @@ export function MitraDashboardPage({
 
   const handleLogout = async () => {
     try {
-      await signOut();
+      await logout();
       onNavigate('/login', { replace: true });
     } catch (error) {
       showToast(mapFirebaseErrorMessage(error), 'error');
