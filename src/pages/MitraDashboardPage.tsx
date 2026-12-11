@@ -1,12 +1,10 @@
+
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertCircle,
-  ArrowDownToLine,
   ArrowRight,
-  CalendarDays,
   CheckCircle2,
-  Clock,
   FileText,
   Leaf,
   LogOut,
@@ -27,7 +25,6 @@ import {
   fetchPartnerPickupHistory,
 } from '@/src/lib/firestoreService';
 import {
-  formatDateId,
   formatShortDateId,
   mapFirebaseErrorMessage,
   PLASTIC_TYPES,
@@ -73,10 +70,13 @@ export function MitraDashboardPage({
   onNavigate: (path: string, options?: { replace?: boolean }) => void;
 }) {
   const {
+    authReady,
+    roleLoading,
+    partnerLoading,
     user,
+    isAdmin,
     partner,
     signOut,
-    refreshProfile,
   } = useAuth();
 
   const { showToast } = useToast();
@@ -96,7 +96,8 @@ export function MitraDashboardPage({
   const [pickupForm, setPickupForm] = useState<PickupForm>(EMPTY_PICKUP_FORM);
   const [activeTab, setActiveTab] = useState<'overview' | 'history'>('overview');
 
-  const isApproved = true;
+  const isCheckingAccess = !authReady || roleLoading || partnerLoading;
+
   const partnerStatusLabel =
     partner?.status === 'Approved' ? 'Mitra Aktif' : 'Belum Aktif';
 
@@ -105,8 +106,26 @@ export function MitraDashboardPage({
       ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
       : 'text-amber-700 bg-amber-50 border-amber-200';
 
+  const displayName =
+    partner?.businessName ||
+    user?.displayName ||
+    'Mitra BangBin';
+
+  const displayPicName =
+    partner?.picName ||
+    user?.displayName ||
+    'Belum tersedia';
+
+  const displayCity = partner?.city || 'Belum tersedia';
+
   const loadDashboard = useCallback(async () => {
     if (!user || !partner) {
+      setDashboardData({
+        totalCollectedKg: 0,
+        totalPickup: 0,
+        monthlyCollectedKg: 0,
+        recentPickups: [],
+      });
       setLoading(false);
       return;
     }
@@ -130,7 +149,10 @@ export function MitraDashboardPage({
   }, [user, partner, showToast]);
 
   const loadPickupHistory = useCallback(async () => {
-    if (!user || !partner) return;
+    if (!user || !partner) {
+      setPickupHistory([]);
+      return;
+    }
 
     setHistoryLoading(true);
 
@@ -145,19 +167,33 @@ export function MitraDashboardPage({
   }, [user, partner, showToast]);
 
   useEffect(() => {
-    if (!user || !partner) {
+    if (isCheckingAccess) return;
+
+    if (!user || isAdmin) {
+      setLoading(false);
+      onNavigate(isAdmin ? '/admin' : '/login', { replace: true });
+      return;
+    }
+
+    if (!partner) {
+      setDashboardData({
+        totalCollectedKg: 0,
+        totalPickup: 0,
+        monthlyCollectedKg: 0,
+        recentPickups: [],
+      });
       setLoading(false);
       return;
     }
 
     void loadDashboard();
-  }, [user, partner, loadDashboard]);
+  }, [isCheckingAccess, user, isAdmin, partner, loadDashboard, onNavigate]);
 
   useEffect(() => {
-    if (activeTab === 'history') {
+    if (activeTab === 'history' && partner) {
       void loadPickupHistory();
     }
-  }, [activeTab, loadPickupHistory]);
+  }, [activeTab, partner, loadPickupHistory]);
 
   const handleLogout = async () => {
     try {
@@ -252,15 +288,92 @@ export function MitraDashboardPage({
     [dashboardData.monthlyCollectedKg]
   );
 
-  if (!user || !partner) {
+  if (isCheckingAccess) {
     return (
       <div className="min-h-screen bg-bangbin-gray p-8 max-w-4xl mx-auto flex items-center">
         <div className="w-full space-y-4">
           <LoadingSkeleton rows={5} />
           <p className="text-center text-sm font-semibold text-bangbin-muted">
-            Memuat data akun mitra...
+            Memeriksa akun Anda...
           </p>
         </div>
+      </div>
+    );
+  }
+
+  if (!user || isAdmin) {
+    return (
+      <div className="min-h-screen bg-bangbin-gray p-8 max-w-4xl mx-auto flex items-center">
+        <div className="w-full">
+          <LoadingSkeleton rows={4} />
+        </div>
+      </div>
+    );
+  }
+
+  if (!partner) {
+    return (
+      <div className="min-h-screen bg-bangbin-gray">
+        <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-bangbin-green text-white flex items-center justify-center">
+                <Recycle className="w-5 h-5" />
+              </div>
+              <div>
+                <h1 className="font-extrabold text-bangbin-ink">
+                  Dashboard Mitra
+                </h1>
+                <p className="text-xs text-bangbin-muted">
+                  BangBin Plastic Recycling Solutions
+                </p>
+              </div>
+            </div>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleLogout}
+              icon={<LogOut className="w-4 h-4" />}
+            >
+              Keluar
+            </Button>
+          </div>
+        </header>
+
+        <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+          <section className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8">
+            <div className="flex items-center gap-3 mb-5">
+              <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                <AlertCircle className="w-6 h-6" />
+              </div>
+              <div>
+                <h2 className="text-xl font-extrabold text-bangbin-ink">
+                  Selamat datang di Dashboard Mitra
+                </h2>
+                <p className="text-sm text-bangbin-muted">
+                  {user.email}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 mb-5">
+              <p className="font-bold text-amber-900 text-sm">
+                Belum Aktif
+              </p>
+              <p className="text-sm text-amber-800 mt-1 leading-relaxed">
+                Akun Anda berhasil masuk, tetapi data pendaftaran mitra belum
+                ditemukan. Dashboard tetap dapat diakses. Silakan hubungi
+                pengelola BangBin untuk memeriksa data pendaftaran Anda.
+              </p>
+            </div>
+
+            <p className="text-sm text-bangbin-muted">
+              Data profil dan informasi operasional akan ditampilkan setelah
+              data mitra berhasil dimuat.
+            </p>
+          </section>
+        </main>
       </div>
     );
   }
@@ -312,11 +425,11 @@ export function MitraDashboardPage({
               </p>
 
               <h2 className="text-2xl sm:text-3xl font-extrabold text-bangbin-ink">
-                {partner.businessName}
+                {displayName}
               </h2>
 
               <p className="text-sm text-bangbin-muted mt-2">
-                {partner.picName} · {partner.city}
+                {displayPicName} · {displayCity}
               </p>
             </div>
 
@@ -340,8 +453,8 @@ export function MitraDashboardPage({
                   Mitra belum aktif
                 </p>
                 <p className="text-xs text-amber-800 mt-1 leading-relaxed">
-                  Data pendaftaran Anda masih menunggu persetujuan pengelola.
-                  Anda tetap dapat mengakses dashboard dan mengajukan pickup.
+                  Status pendaftaran Anda masih belum aktif. Anda tetap dapat
+                  mengakses dashboard.
                 </p>
               </div>
             </div>
